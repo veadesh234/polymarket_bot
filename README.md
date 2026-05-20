@@ -24,6 +24,7 @@ app/
 ├── models.py            # ORM models; trades & orderbook_snapshots = hypertables
 ├── schemas.py           # Pydantic contracts passed between modules
 ├── utils.py             # Time helpers + Kelly criterion
+├── pipeline.py          # detectors -> score -> auto-exec / semi-auto branching
 ├── main.py              # CLI: run | init-db | config
 │
 ├── collectors/          # markets (Gamma), trade ingest, orderbook ws, wallet stats
@@ -117,7 +118,7 @@ All settings are in [`.env.example`](.env.example) and validated in
 - [x] **Phase 1** — Scaffold, config, TimescaleDB models, Kelly + scoring + parser, tests
 - [x] **Phase 2** — Market/trade/orderbook/wallet collectors
 - [x] **Phase 3** — Signal detectors (dual-timeframe momentum, smart-wallet, fair value)
-- [ ] **Phase 4** — Twilio WhatsApp alerts + auto/semi branching
+- [x] **Phase 4** — Twilio WhatsApp alerts + auto/semi branching
 - [ ] **Phase 5** — Confirmation parser + stale-quote protection
 - [ ] **Phase 6** — Execution (Polygon gas checks, slippage, retries, polling)
 - [ ] **Phase 7** — Risk circuit breakers + kill switch enforcement

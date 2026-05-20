@@ -24,7 +24,8 @@ from app.collectors.wallet_tracker import WalletTracker
 from app.config import get_settings
 from app.database import dispose_engine, init_db
 from app.logger import get_logger, setup_logging
-from app.signals.momentum_detector import MomentumDetector
+from app.notifications.whatsapp_notifier import WhatsAppNotifier
+from app.pipeline import SignalPipeline
 
 log = get_logger("main")
 
@@ -49,6 +50,7 @@ async def _run() -> None:
 
     market = MarketCollector()
     # Seed the tracked-token universe before starting the streams.
+    markets = []
     try:
         markets = await market.fetch_markets()
         await market.upsert_markets(markets)
@@ -61,10 +63,15 @@ async def _run() -> None:
     orderbook = OrderbookStream(token_ids=token_ids)
     wallets = WalletTracker()
 
-    # Keep the momentum detector's per-token price buffers warm off the trade
-    # feed. Full signal evaluation + alert/exec branching is wired in Phase 4.
-    momentum = MomentumDetector()
-    trades.add_callback(momentum.on_trade)
+    # Signal pipeline: detectors -> opportunity score -> alert/auto-exec branching.
+    notifier = WhatsAppNotifier(settings)
+    pipeline = SignalPipeline(
+        settings,
+        notifier=notifier,
+        snapshot_provider=orderbook.snapshot,
+    )
+    pipeline.update_market_labels(markets)
+    trades.add_callback(pipeline.on_trade)
 
     collectors = [market, trades, orderbook, wallets]
     for c in collectors:

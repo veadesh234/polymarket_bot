@@ -120,6 +120,10 @@ class Settings(BaseSettings):
     fair_value_min_trades: int = 5
 
     alert_score_threshold: float = Field(0.60, ge=0.0, le=1.0)
+    # Edge (|fair_value - price|) at which the fair-value signal saturates to 1.0.
+    fair_value_edge_scale: float = Field(0.10, gt=0.0, le=1.0)
+    # Minimum seconds between alerts for the same token (anti-spam).
+    alert_cooldown_sec: int = 300
 
     # ------------------------------------------- opportunity score weights
     weight_whale: float = 0.30
