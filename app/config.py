@@ -144,6 +144,11 @@ class Settings(BaseSettings):
     loss_cooldown_sec: int = 1_800
     slippage_tolerance: float = Field(0.02, gt=0.0, lt=1.0)  # 2%
 
+    # ------------------------------------------------------------- execution
+    order_poll_interval_sec: float = 1.0
+    order_poll_timeout_sec: float = 30.0
+    price_tick_size: float = 0.001
+
     # ----------------------------------- auto-execution circuit breaker
     auto_execute_max_daily_loss_usd: float = Field(300.0, gt=0.0)
     auto_execute_max_trades_per_day: int = Field(5, gt=0)

@@ -23,7 +23,9 @@ from app.collectors.trade_stream import TradeStream
 from app.collectors.wallet_tracker import WalletTracker
 from app.config import get_settings
 from app.database import dispose_engine, init_db
+from app.execution.trade_executor import TradeExecutor
 from app.logger import get_logger, setup_logging
+from app.models import ExecutionMode
 from app.notifications.whatsapp_notifier import WhatsAppNotifier
 from app.pipeline import SignalPipeline
 
@@ -65,10 +67,12 @@ async def _run() -> None:
 
     # Signal pipeline: detectors -> opportunity score -> alert/auto-exec branching.
     notifier = WhatsAppNotifier(settings)
+    executor = TradeExecutor(mode=ExecutionMode.AUTO)
     pipeline = SignalPipeline(
         settings,
         notifier=notifier,
         snapshot_provider=orderbook.snapshot,
+        executor=executor,
     )
     pipeline.update_market_labels(markets)
     trades.add_callback(pipeline.on_trade)

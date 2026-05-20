@@ -17,13 +17,15 @@ from xml.sax.saxutils import escape
 from fastapi import FastAPI, Request, Response
 
 from app.confirmation import ConfirmationHandler
+from app.execution.trade_executor import TradeExecutor
 from app.logger import get_logger, setup_logging
+from app.models import ExecutionMode
 
 setup_logging()
 log = get_logger("api")
 
 app = FastAPI(title="Polymarket Bot", version="0.1.0")
-_handler = ConfirmationHandler()
+_handler = ConfirmationHandler(executor=TradeExecutor(mode=ExecutionMode.MANUAL))
 
 
 def _twiml(message: str) -> str:

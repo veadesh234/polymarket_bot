@@ -31,6 +31,7 @@ from app.schemas import (
     OpportunityResult,
     RiskDecision,
     SignalResult,
+    TradeCommand,
     TradeEvent,
 )
 from app.signals.fair_value_model import FairValueModel
@@ -206,15 +207,31 @@ class SignalPipeline:
         label = self._label(opportunity.market_id)
 
         if action == "auto":
-            price = opportunity.market_price or 0.0
-            # Phase 6: route the order to the executor before notifying.
-            if self.executor is not None:
-                log.info("auto-exec routing to executor (Phase 6)")
+            exec_price = opportunity.market_price or 0.0
+            if (
+                self.executor is not None
+                and opportunity.token_id
+                and opportunity.side is not None
+                and suggested > 0
+            ):
+                command = TradeCommand(
+                    market_id=opportunity.market_id or "",
+                    token_id=opportunity.token_id,
+                    side=opportunity.side,
+                    size_usd=suggested,
+                    reference_price=opportunity.market_price,
+                    limit_price=opportunity.market_price,
+                )
+                result = await self.executor.execute(command)
+                if result.fill_price:
+                    exec_price = result.fill_price
+                if not result.success:
+                    log.warning("auto-exec not filled: {} ({})", result.status, result.error)
             else:
-                log.warning("auto-exec decided but no executor wired (Phase 6)")
+                log.warning("auto-exec decided but no executor/size available")
             if self.notifier is not None:
                 await self.notifier.send_auto_executed(
-                    opportunity, suggested, price, market_label=label
+                    opportunity, suggested, exec_price, market_label=label
                 )
         else:
             if self.notifier is not None:
