@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -8,6 +9,7 @@ from app.signals.fair_value_model import (
     FairValueEstimate,
     FairValueModel,
     FairValueSource,
+    ewma_probability,
 )
 
 
@@ -31,11 +33,39 @@ class _NoOpinionSource(FairValueSource):
         return None
 
 
+class _FailingSource(FairValueSource):
+    name = "boom"
+
+    async def estimate(self, token_id: str) -> FairValueEstimate | None:
+        raise RuntimeError("data backend down")
+
+
 @pytest.mark.asyncio
-async def test_default_sources_not_implemented_yield_none():
-    # The baseline sources raise NotImplementedError in Phase 1; ensemble skips them.
-    model = FairValueModel()
+async def test_failing_source_is_skipped_not_fatal():
+    # A source that errors must not break the ensemble.
+    model = FairValueModel(sources=[_FailingSource(), _FixedSource("a", 0.6, 1.0)])
+    est = await model.estimate("tok")
+    assert est is not None
+    assert math.isclose(est.probability, 0.6, rel_tol=1e-9)
+
+
+@pytest.mark.asyncio
+async def test_all_sources_failing_returns_none():
+    model = FairValueModel(sources=[_FailingSource()])
     assert await model.estimate("tok") is None
+
+
+def test_ewma_probability_recency_weighting():
+    now = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    # Older price 0.4 (1 halflife ago, weight 0.5), newest 0.6 (now, weight 1.0).
+    points = [(now - timedelta(seconds=60), 0.4), (now, 0.6)]
+    val = ewma_probability(points, halflife_sec=60, now=now)
+    # (1.0*0.6 + 0.5*0.4) / (1.0 + 0.5) = 0.8/1.5 = 0.5333...
+    assert math.isclose(val, 0.8 / 1.5, rel_tol=1e-9)
+
+
+def test_ewma_probability_empty():
+    assert ewma_probability([], halflife_sec=60) is None
 
 
 @pytest.mark.asyncio

@@ -24,6 +24,7 @@ from app.collectors.wallet_tracker import WalletTracker
 from app.config import get_settings
 from app.database import dispose_engine, init_db
 from app.logger import get_logger, setup_logging
+from app.signals.momentum_detector import MomentumDetector
 
 log = get_logger("main")
 
@@ -59,8 +60,13 @@ async def _run() -> None:
     trades = TradeStream(token_filter=set(token_ids) or None)
     orderbook = OrderbookStream(token_ids=token_ids)
     wallets = WalletTracker()
-    collectors = [market, trades, orderbook, wallets]
 
+    # Keep the momentum detector's per-token price buffers warm off the trade
+    # feed. Full signal evaluation + alert/exec branching is wired in Phase 4.
+    momentum = MomentumDetector()
+    trades.add_callback(momentum.on_trade)
+
+    collectors = [market, trades, orderbook, wallets]
     for c in collectors:
         await c.start()
 

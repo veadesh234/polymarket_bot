@@ -106,12 +106,18 @@ class Settings(BaseSettings):
     # ----------------------------------------------------- signal thresholds
     whale_notional_usd: float = 10_000.0
     whale_share_count: float = 100_000.0
+    # Threshold-multiple at which a whale's score saturates to 1.0 (1x => 0.5).
+    whale_full_multiple: float = 2.0
     momentum_fast_window_sec: int = 120
     momentum_slow_window_sec: int = 900
     momentum_price_move: float = Field(0.045, gt=0.0, lt=1.0)  # 4.5 pp
     momentum_volume_multiple: float = 3.0
+    # Move (as a multiple of momentum_price_move) at which the score saturates.
+    momentum_full_move_multiple: float = 2.0
     orderbook_depth_levels: int = 5
     ewma_halflife_sec: float = 60.0
+    fair_value_trade_lookback_sec: int = 600
+    fair_value_min_trades: int = 5
 
     alert_score_threshold: float = Field(0.60, ge=0.0, le=1.0)
 

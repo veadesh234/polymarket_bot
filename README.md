@@ -116,7 +116,7 @@ All settings are in [`.env.example`](.env.example) and validated in
 
 - [x] **Phase 1** — Scaffold, config, TimescaleDB models, Kelly + scoring + parser, tests
 - [x] **Phase 2** — Market/trade/orderbook/wallet collectors
-- [ ] **Phase 3** — Signal detectors (dual-timeframe momentum, smart-wallet, fair value)
+- [x] **Phase 3** — Signal detectors (dual-timeframe momentum, smart-wallet, fair value)
 - [ ] **Phase 4** — Twilio WhatsApp alerts + auto/semi branching
 - [ ] **Phase 5** — Confirmation parser + stale-quote protection
 - [ ] **Phase 6** — Execution (Polygon gas checks, slippage, retries, polling)
