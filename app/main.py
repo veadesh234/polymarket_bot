@@ -17,6 +17,10 @@ import argparse
 import asyncio
 import signal
 
+from app.collectors.market_collector import MarketCollector
+from app.collectors.orderbook_stream import OrderbookStream
+from app.collectors.trade_stream import TradeStream
+from app.collectors.wallet_tracker import WalletTracker
 from app.config import get_settings
 from app.database import dispose_engine, init_db
 from app.logger import get_logger, setup_logging
@@ -25,7 +29,10 @@ log = get_logger("main")
 
 
 async def _run() -> None:
-    """Supervised main loop. Collectors/signals are attached in later phases."""
+    """Supervised main loop: market discovery + trade/orderbook/wallet collectors.
+
+    The signal pipeline (Phase 3) attaches via ``trade_stream.add_callback``.
+    """
     settings = get_settings()
     log.info(
         "Starting Polymarket bot | env={} auto_execute={} kill_switch={}",
@@ -39,11 +46,28 @@ async def _run() -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
 
-    # Phase 2+: instantiate and start collectors and the signal pipeline here.
-    log.warning("Collector/signal pipeline not yet wired (Phase 2+). Idling.")
+    market = MarketCollector()
+    # Seed the tracked-token universe before starting the streams.
+    try:
+        markets = await market.fetch_markets()
+        await market.upsert_markets(markets)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("initial market fetch failed: {}", exc)
+    token_ids = market.tracked_token_ids()
+    log.info("tracking {} tokens", len(token_ids))
+
+    trades = TradeStream(token_filter=set(token_ids) or None)
+    orderbook = OrderbookStream(token_ids=token_ids)
+    wallets = WalletTracker()
+    collectors = [market, trades, orderbook, wallets]
+
+    for c in collectors:
+        await c.start()
 
     await stop.wait()
-    log.info("Shutdown signal received; stopping")
+    log.info("Shutdown signal received; stopping collectors")
+    for c in collectors:
+        await c.stop()
     await dispose_engine()
 
 

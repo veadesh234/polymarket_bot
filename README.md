@@ -26,7 +26,7 @@ app/
 ├── utils.py             # Time helpers + Kelly criterion
 ├── main.py              # CLI: run | init-db | config
 │
-├── collectors/          # (P2) markets, trade stream, orderbook stream, wallets
+├── collectors/          # markets (Gamma), trade ingest, orderbook ws, wallet stats
 ├── signals/             # whale, momentum, orderbook imbalance, smart-wallet,
 │                        #   fair-value ensemble, opportunity scorer
 ├── execution/           # (P6/7) executor, risk manager (Kelly sizing), positions
@@ -115,7 +115,7 @@ All settings are in [`.env.example`](.env.example) and validated in
 ## Roadmap
 
 - [x] **Phase 1** — Scaffold, config, TimescaleDB models, Kelly + scoring + parser, tests
-- [ ] **Phase 2** — Market/trade/orderbook/wallet collectors
+- [x] **Phase 2** — Market/trade/orderbook/wallet collectors
 - [ ] **Phase 3** — Signal detectors (dual-timeframe momentum, smart-wallet, fair value)
 - [ ] **Phase 4** — Twilio WhatsApp alerts + auto/semi branching
 - [ ] **Phase 5** — Confirmation parser + stale-quote protection

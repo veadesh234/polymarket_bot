@@ -86,6 +86,23 @@ class Settings(BaseSettings):
     auto_execute_threshold: float = Field(0.85, ge=0.0, le=1.0)
     max_auto_execute_size_usd: float = Field(250.0, gt=0.0)
 
+    # ---------------------------------------------------------- collectors
+    market_poll_interval_sec: int = 300
+    gamma_page_limit: int = 100
+    gamma_max_pages: int = 20
+    # Comma-separated tag slugs to keep (empty = all active markets).
+    tracked_tags: str = ""
+    # Comma-separated keywords matched against the question as a fallback.
+    tracked_keywords: str = ""
+    clob_ws_url: str = "wss://ws-subscription-clob.polymarket.com/ws/market"
+    orderbook_snapshot_interval_sec: int = 5
+    ws_max_reconnect_backoff_sec: float = 30.0
+    trade_poll_interval_sec: int = 3
+    trade_poll_limit: int = 500
+    wallet_refresh_interval_sec: int = 600
+    smart_wallet_min_trades: int = 20
+    smart_wallet_score_threshold: float = Field(0.65, ge=0.0, le=1.0)
+
     # ----------------------------------------------------- signal thresholds
     whale_notional_usd: float = 10_000.0
     whale_share_count: float = 100_000.0
@@ -167,6 +184,18 @@ class Settings(BaseSettings):
         Used by Alembic migrations and the synchronous TimescaleDB DDL helper.
         """
         return self.database_url.replace("+asyncpg", "+psycopg2")
+
+    @staticmethod
+    def _csv_list(raw: str) -> list[str]:
+        return [s.strip().lower() for s in raw.split(",") if s.strip()]
+
+    @property
+    def tracked_tags_list(self) -> list[str]:
+        return self._csv_list(self.tracked_tags)
+
+    @property
+    def tracked_keywords_list(self) -> list[str]:
+        return self._csv_list(self.tracked_keywords)
 
     @property
     def score_weights(self) -> dict[str, float]:
