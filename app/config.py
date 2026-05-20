@@ -124,6 +124,8 @@ class Settings(BaseSettings):
     fair_value_edge_scale: float = Field(0.10, gt=0.0, le=1.0)
     # Minimum seconds between alerts for the same token (anti-spam).
     alert_cooldown_sec: int = 300
+    # A semi-automated alert older than this can no longer be confirmed.
+    confirmation_expiry_sec: int = 900
 
     # ------------------------------------------- opportunity score weights
     weight_whale: float = 0.30

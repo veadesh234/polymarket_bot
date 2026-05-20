@@ -25,13 +25,15 @@ app/
 ├── schemas.py           # Pydantic contracts passed between modules
 ├── utils.py             # Time helpers + Kelly criterion
 ├── pipeline.py          # detectors -> score -> auto-exec / semi-auto branching
+├── confirmation.py      # inbound replies + stale-quote protection
+├── api.py               # FastAPI: health + Twilio inbound webhook
 ├── main.py              # CLI: run | init-db | config
 │
 ├── collectors/          # markets (Gamma), trade ingest, orderbook ws, wallet stats
 ├── signals/             # whale, momentum, orderbook imbalance, smart-wallet,
 │                        #   fair-value ensemble, opportunity scorer
-├── execution/           # (P6/7) executor, risk manager (Kelly sizing), positions
-├── notifications/       # WhatsApp notifier (P4) + command parser
+├── execution/           # risk manager (Kelly), price client; (P6/7) executor, positions
+├── notifications/       # WhatsApp notifier + command parser (+ stale-quote check)
 └── backtesting/         # (P8) event-driven backtester
 ```
 
@@ -119,7 +121,7 @@ All settings are in [`.env.example`](.env.example) and validated in
 - [x] **Phase 2** — Market/trade/orderbook/wallet collectors
 - [x] **Phase 3** — Signal detectors (dual-timeframe momentum, smart-wallet, fair value)
 - [x] **Phase 4** — Twilio WhatsApp alerts + auto/semi branching
-- [ ] **Phase 5** — Confirmation parser + stale-quote protection
+- [x] **Phase 5** — Confirmation parser + stale-quote protection
 - [ ] **Phase 6** — Execution (Polygon gas checks, slippage, retries, polling)
 - [ ] **Phase 7** — Risk circuit breakers + kill switch enforcement
 - [ ] **Phase 8** — Backtesting

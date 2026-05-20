@@ -57,3 +57,19 @@ class CommandParser:
             return ParsedCommand(action=action, size_usd=size)
 
         return None
+
+
+def quote_drift(quoted_price: float, live_price: float) -> float:
+    """Relative price drift between the quoted and live price.
+
+    Returned as a fraction of the quoted price (``0.02`` == a 2% move). Used by
+    the stale-quote guard to compare against ``slippage_tolerance``.
+    """
+    if quoted_price <= 0:
+        return float("inf") if live_price != quoted_price else 0.0
+    return abs(live_price - quoted_price) / quoted_price
+
+
+def is_quote_stale(quoted_price: float, live_price: float, tolerance: float) -> bool:
+    """Whether the live price has drifted beyond ``tolerance`` from the quote."""
+    return quote_drift(quoted_price, live_price) > tolerance
