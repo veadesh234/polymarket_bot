@@ -32,7 +32,7 @@ app/
 ├── collectors/          # markets (Gamma), trade ingest, orderbook ws, wallet stats
 ├── signals/             # whale, momentum, orderbook imbalance, smart-wallet,
 │                        #   fair-value ensemble, opportunity scorer
-├── execution/           # risk manager (Kelly), price client, trade executor; (P7) positions
+├── execution/           # risk manager + circuit breakers, price client, executor, positions
 ├── notifications/       # WhatsApp notifier + command parser (+ stale-quote check)
 └── backtesting/         # (P8) event-driven backtester
 ```
@@ -123,7 +123,7 @@ All settings are in [`.env.example`](.env.example) and validated in
 - [x] **Phase 4** — Twilio WhatsApp alerts + auto/semi branching
 - [x] **Phase 5** — Confirmation parser + stale-quote protection
 - [x] **Phase 6** — Execution (Polygon gas checks, slippage, retries, polling)
-- [ ] **Phase 7** — Risk circuit breakers + kill switch enforcement
+- [x] **Phase 7** — Risk circuit breakers + kill switch enforcement
 - [ ] **Phase 8** — Backtesting
 - [ ] **Phase 9** — Hardening + docs
 ```

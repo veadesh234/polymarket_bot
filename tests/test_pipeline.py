@@ -141,3 +141,14 @@ async def test_handle_ignore_below_threshold():
     action = await p.handle(_opp(0.3))
     assert action == "ignore"
     assert not fake.manual and not fake.auto
+
+
+@pytest.mark.asyncio
+async def test_handle_auto_downgrades_to_manual_when_breaker_tripped():
+    fake = FakeNotifier()
+    p = SignalPipeline(_auto_settings(), notifier=fake)
+    p.risk.trip_auto_breaker()  # force-disable auto-execution
+    action = await p.handle(_opp(0.95))
+    assert action == "alert"  # downgraded
+    assert len(fake.manual) == 1
+    assert len(fake.auto) == 0

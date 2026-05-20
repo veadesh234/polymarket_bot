@@ -40,6 +40,7 @@ from app.signals.opportunity_score import OpportunityScorer
 from app.signals.orderbook_imbalance import OrderbookImbalanceDetector
 from app.signals.smart_wallet_score import SmartWalletScorer
 from app.signals.whale_detector import WhaleDetector
+from app.execution.position_manager import PositionManager
 from app.execution.risk_manager import RiskManager
 from app.utils import clamp
 
@@ -59,6 +60,7 @@ class SignalPipeline:
         *,
         scorer: OpportunityScorer | None = None,
         risk: RiskManager | None = None,
+        position_manager: PositionManager | None = None,
         notifier=None,
         whale: WhaleDetector | None = None,
         momentum: MomentumDetector | None = None,
@@ -70,7 +72,8 @@ class SignalPipeline:
     ) -> None:
         self.settings = settings or get_settings()
         self.scorer = scorer or OpportunityScorer(self.settings)
-        self.risk = risk or RiskManager(self.settings)
+        self.positions = position_manager
+        self.risk = risk or RiskManager(self.settings, position_manager=position_manager)
         self.notifier = notifier
         self.whale = whale or WhaleDetector(self.settings)
         self.momentum = momentum or MomentumDetector(self.settings)
@@ -116,18 +119,15 @@ class SignalPipeline:
         return trade.price
 
     def kelly_decision(self, opportunity: OpportunityResult, is_auto: bool) -> RiskDecision:
-        """Side-aware Kelly sizing (SELL is sized as buying the complement)."""
-        fair = opportunity.fair_value
-        price = opportunity.market_price
-        if fair is None or price is None or opportunity.side is None:
-            return RiskDecision(approved=False, reason="missing price/fair/side")
-        if opportunity.side == Side.BUY:
-            p, c = fair, price
-        else:
-            p, c = 1.0 - fair, 1.0 - price
-        if not 0.0 < c < 1.0:
-            return RiskDecision(approved=False, reason="degenerate price")
-        return self.risk.kelly_size(p, c, is_auto=is_auto)
+        """Side-aware Kelly sizing (delegates to the risk manager)."""
+        return self.risk.kelly_for_opportunity(opportunity, is_auto=is_auto)
+
+    def _liquidity(self, token_id: str | None) -> float | None:
+        if self.snapshot_provider is not None and token_id:
+            snap = self.snapshot_provider(token_id)
+            if snap is not None:
+                return (snap.bid_depth or 0.0) + (snap.ask_depth or 0.0)
+        return None
 
     # ----------------------------------------------------------- core flow
     async def gather_signals(
@@ -175,7 +175,8 @@ class SignalPipeline:
     def decide(self, opportunity: OpportunityResult) -> Action:
         if self.settings.kill_switch:
             return "ignore"
-        if self.scorer.should_auto_execute(opportunity):
+        # Auto only if the score clears the bar AND the circuit breaker permits it.
+        if self.scorer.should_auto_execute(opportunity) and self.risk.auto_execute_allowed():
             return "auto"
         if self.scorer.should_alert(opportunity):
             return "alert"
@@ -200,52 +201,81 @@ class SignalPipeline:
         if not self._cooldown_ok(opportunity.token_id, now):
             return "cooldown"
 
-        is_auto = action == "auto"
-        sizing = self.kelly_decision(opportunity, is_auto=is_auto)
-        suggested = sizing.size_usd if sizing.approved else 0.0
-        self._last_alert[opportunity.token_id] = now
         label = self._label(opportunity.market_id)
+        liquidity = self._liquidity(opportunity.token_id)
 
         if action == "auto":
-            exec_price = opportunity.market_price or 0.0
-            if (
-                self.executor is not None
-                and opportunity.token_id
-                and opportunity.side is not None
-                and suggested > 0
-            ):
-                command = TradeCommand(
-                    market_id=opportunity.market_id or "",
-                    token_id=opportunity.token_id,
-                    side=opportunity.side,
-                    size_usd=suggested,
-                    reference_price=opportunity.market_price,
-                    limit_price=opportunity.market_price,
+            decision = await self.risk.evaluate(
+                opportunity, is_auto=True, liquidity=liquidity, now=now
+            )
+            if decision.approved and decision.size_usd > 0:
+                self._last_alert[opportunity.token_id] = now
+                await self._execute_auto(opportunity, decision.size_usd, label, now)
+                log.info(
+                    "alert=auto token={} score={:.2f} size=${:.2f}",
+                    opportunity.token_id,
+                    opportunity.score,
+                    decision.size_usd,
                 )
-                result = await self.executor.execute(command)
-                if result.fill_price:
-                    exec_price = result.fill_price
-                if not result.success:
-                    log.warning("auto-exec not filled: {} ({})", result.status, result.error)
-            else:
-                log.warning("auto-exec decided but no executor/size available")
-            if self.notifier is not None:
-                await self.notifier.send_auto_executed(
-                    opportunity, suggested, exec_price, market_label=label
-                )
-        else:
-            if self.notifier is not None:
-                await self.notifier.send_manual_alert(
-                    opportunity, suggested, market_label=label
-                )
+                return "auto"
+            # Risk/breaker rejected the auto trade -> downgrade to a manual alert.
+            log.warning(
+                "auto-exec rejected by risk ({}); downgrading to manual",
+                decision.reason,
+            )
+            action = "alert"
+
+        sizing = self.kelly_decision(opportunity, is_auto=False)
+        suggested = sizing.size_usd if sizing.approved else 0.0
+        self._last_alert[opportunity.token_id] = now
+        if self.notifier is not None:
+            await self.notifier.send_manual_alert(
+                opportunity, suggested, market_label=label
+            )
         log.info(
-            "alert={} token={} score={:.2f} size=${:.2f}",
-            action,
+            "alert=manual token={} score={:.2f} size=${:.2f}",
             opportunity.token_id,
             opportunity.score,
             suggested,
         )
-        return action
+        return "alert"
+
+    async def _execute_auto(
+        self,
+        opportunity: OpportunityResult,
+        size_usd: float,
+        label: str,
+        now: datetime,
+    ) -> None:
+        exec_price = opportunity.market_price or 0.0
+        if (
+            self.executor is not None
+            and opportunity.token_id
+            and opportunity.side is not None
+        ):
+            command = TradeCommand(
+                market_id=opportunity.market_id or "",
+                token_id=opportunity.token_id,
+                side=opportunity.side,
+                size_usd=size_usd,
+                reference_price=opportunity.market_price,
+                limit_price=opportunity.market_price,
+            )
+            result = await self.executor.execute(command)
+            if result.fill_price:
+                exec_price = result.fill_price
+            if result.success:
+                self.risk.record_auto_execution(now)
+                if self.positions is not None:
+                    await self.positions.from_execution(result, command)
+            else:
+                log.warning("auto-exec not filled: {} ({})", result.status, result.error)
+        else:
+            log.warning("auto-exec decided but no executor/side available")
+        if self.notifier is not None:
+            await self.notifier.send_auto_executed(
+                opportunity, size_usd, exec_price, market_label=label
+            )
 
     async def on_trade(self, trade: TradeEvent) -> None:
         """Trade-stream callback entrypoint."""
