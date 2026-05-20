@@ -16,6 +16,8 @@ from xml.sax.saxutils import escape
 
 from fastapi import FastAPI, Request, Response
 
+from app import __version__
+from app.config import get_settings
 from app.confirmation import ConfirmationHandler
 from app.execution.trade_executor import TradeExecutor
 from app.logger import get_logger, setup_logging
@@ -24,7 +26,7 @@ from app.models import ExecutionMode
 setup_logging()
 log = get_logger("api")
 
-app = FastAPI(title="Polymarket Bot", version="0.1.0")
+app = FastAPI(title="Polymarket Bot", version=__version__)
 _handler = ConfirmationHandler(executor=TradeExecutor(mode=ExecutionMode.MANUAL))
 
 
@@ -38,6 +40,20 @@ def _twiml(message: str) -> str:
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/status")
+async def status() -> dict[str, object]:
+    """Operational snapshot of the safety-relevant flags (no secrets)."""
+    s = get_settings()
+    return {
+        "version": __version__,
+        "env": s.app_env,
+        "auto_execute_enabled": s.auto_execute_enabled,
+        "auto_execute_threshold": s.auto_execute_threshold,
+        "kill_switch": s.kill_switch,
+        "alert_score_threshold": s.alert_score_threshold,
+    }
 
 
 @app.post("/webhooks/twilio")

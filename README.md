@@ -116,6 +116,44 @@ All settings are in [`.env.example`](.env.example) and validated in
 | Circuit breaker | `AUTO_EXECUTE_MAX_DAILY_LOSS_USD`, `AUTO_EXECUTE_MAX_TRADES_PER_DAY` |
 | Safety | `KILL_SWITCH` |
 
+## Monitoring
+
+The optional FastAPI service (compose `dashboard` profile, or `uvicorn app.api:app`)
+exposes:
+
+- `GET /health` — liveness probe.
+- `GET /status` — safety-relevant flags (auto-execute, kill switch, thresholds); no secrets.
+- `POST /webhooks/twilio` — inbound WhatsApp replies (point your Twilio sandbox here).
+
+## Operations runbook
+
+- **Start safe.** Run with `AUTO_EXECUTE_ENABLED=false` first; watch the
+  semi-automated WhatsApp alerts and the logs before enabling auto-execution.
+- **Kill switch.** Set `KILL_SWITCH=true` and restart to halt all alerts and
+  execution immediately. `decide()` and the executor both honor it.
+- **Circuit breaker.** Auto-execution self-disables when the auto daily-loss limit
+  (`AUTO_EXECUTE_MAX_DAILY_LOSS_USD`) or the trade-frequency cap
+  (`AUTO_EXECUTE_MAX_TRADES_PER_DAY`) is breached; auto signals then fall back to
+  manual alerts. Counters reset at UTC midnight.
+- **Confirm a manual alert.** Reply `BUY <amt>`, `SELL <amt>`, or `IGNORE`. The
+  live price is re-fetched and the trade is rejected if it has drifted beyond
+  `SLIPPAGE_TOLERANCE` from the quoted price (stale-quote protection). Alerts
+  older than `CONFIRMATION_EXPIRY_SEC` can no longer be confirmed.
+- **Validate config** with `python -m app.main config` (secrets are redacted).
+
+## Safety & limitations
+
+- **Real money.** A misconfiguration can lose funds. Keep the trading wallet
+  funded minimally, prefer fractional Kelly (`KELLY_FRACTION < 1`), and cap
+  `MAX_AUTO_EXECUTE_SIZE_USD`.
+- **The live order path is integration-tested only.** The web3 / py-clob-client
+  calls are unit-tested with fakes; verify on a funded wallet with tiny sizes
+  before trusting auto-execution.
+- **The backtester models logic, not microstructure** — no order-book queue
+  position or partial-fill modeling, so live results will differ from backtests.
+- **Keys & compliance are yours.** Never commit `.env`. Confirm prediction-market
+  trading is permitted in your jurisdiction.
+
 ## Roadmap
 
 - [x] **Phase 1** — Scaffold, config, TimescaleDB models, Kelly + scoring + parser, tests
@@ -126,5 +164,4 @@ All settings are in [`.env.example`](.env.example) and validated in
 - [x] **Phase 6** — Execution (Polygon gas checks, slippage, retries, polling)
 - [x] **Phase 7** — Risk circuit breakers + kill switch enforcement
 - [x] **Phase 8** — Backtesting
-- [ ] **Phase 9** — Hardening + docs
-```
+- [x] **Phase 9** — Hardening + docs (Makefile, /status, runbook, safety notes)
