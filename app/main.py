@@ -98,6 +98,19 @@ async def _init_db() -> None:
     log.info("Database initialized")
 
 
+async def _backtest(days: int = 30) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from app.backtesting.backtester import Backtester
+
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(days=days)
+    log.info("Backtesting from {} to {}", start.date(), end.date())
+    result = await Backtester().run_from_db(start, end)
+    log.info("Backtest metrics: {}", result.model_dump(exclude={"trades"}))
+    await dispose_engine()
+
+
 def _print_config() -> None:
     settings = get_settings()
     # SecretStr fields render as '**********' — never the raw value.
@@ -110,7 +123,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="polymarket-bot")
     parser.add_argument(
         "command",
-        choices=["run", "init-db", "config"],
+        choices=["run", "init-db", "config", "backtest"],
         nargs="?",
         default="run",
     )
@@ -120,6 +133,8 @@ def main() -> None:
         asyncio.run(_init_db())
     elif args.command == "config":
         _print_config()
+    elif args.command == "backtest":
+        asyncio.run(_backtest())
     else:
         asyncio.run(_run())
 

@@ -34,7 +34,7 @@ app/
 │                        #   fair-value ensemble, opportunity scorer
 ├── execution/           # risk manager + circuit breakers, price client, executor, positions
 ├── notifications/       # WhatsApp notifier + command parser (+ stale-quote check)
-└── backtesting/         # (P8) event-driven backtester
+└── backtesting/         # event-driven backtester (replay -> settle -> metrics)
 ```
 
 ### Opportunity score
@@ -90,6 +90,7 @@ pip install -r requirements-dev.txt
 python -m app.main config      # print effective config (secrets redacted)
 python -m app.main init-db     # create extension, tables, hypertables
 python -m app.main run         # start the supervisor
+python -m app.main backtest    # replay the last 30 days from the DB
 ```
 
 ## Testing
@@ -124,6 +125,6 @@ All settings are in [`.env.example`](.env.example) and validated in
 - [x] **Phase 5** — Confirmation parser + stale-quote protection
 - [x] **Phase 6** — Execution (Polygon gas checks, slippage, retries, polling)
 - [x] **Phase 7** — Risk circuit breakers + kill switch enforcement
-- [ ] **Phase 8** — Backtesting
+- [x] **Phase 8** — Backtesting
 - [ ] **Phase 9** — Hardening + docs
 ```
